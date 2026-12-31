@@ -15,6 +15,8 @@
     take(/고정\s*(?:문구|글|자막)?\s*(?:은|는|을|를)?\s*(위|아래|가운데|중앙)(?:쪽)?(?:에|으로|로)?/g, m => { o.fixedPos = m[1] === '위' ? 'top' : m[1] === '아래' ? 'low' : 'mid'; });
     take(/(?:자막|글씨|글자|문구)\s*(?:은|는|을|를|이|가)?\s*(?:더|좀|조금)?\s*(?:크게|큰)/g, () => { o.size = 1.35; });
     take(/(?:자막|글씨|글자|문구)\s*(?:은|는|을|를|이|가)?\s*(?:더|좀|조금)?\s*(?:작게|작은)/g, () => { o.size = 0.78; });
+    take(/입체\s*(?:효과)?\s*(?:는|은|를)?\s*(?:없이|빼고|빼|말고|끄고|꺼)(?:\s*(?:줘|주세요))?/g, () => { o.depth = false; });
+    take(/입체(?:\s*효과)?(?:적으로|로|감\s*있게|감)?(?:\s*(?:넣어)?\s*(?:줘|주세요))?/g, () => { o.depth = true; });
     take(/(?:움직임|움직이지)\s*(?:없이|없게|않게|말고)/g, () => { o.still = true; });
     take(/한\s*(?:문장|줄)씩/g, () => { o.flow = 'line'; });
     take(/옆으로(?:\s*흐르게)?/g, () => { o.flow = 'ticker'; });
@@ -61,6 +63,26 @@
       g.globalCompositeOperation = 'source-over';
     }
     return c;
+  }
+
+  /* 오려 낸 사람을 배경과 같은 자리에 놓는다. 투명한 곳은 그대로 둔다 */
+  function composeMan(src, top, W, H, filter) {
+    const c = document.createElement('canvas'), g = c.getContext('2d'), sw = src.width, sh = src.height;
+    c.width = W; c.height = H;
+    const cover = Math.max(W / sw, H / sh), fit = Math.min(W / sw, H / sh), k = cover / fit > 1.45 ? fit : cover;
+    const w = sw * k, h = sh * k, x = (W - w) / 2, y = (H - h) / 2;
+    g.drawImage(src, x, y, w, h);
+    if (filter) {
+      const t = document.createElement('canvas'), q = t.getContext('2d');
+      t.width = W; t.height = H;
+      q.drawImage(c, 0, 0);
+      q.globalCompositeOperation = filter === 'gray' ? 'saturation' : 'soft-light';
+      q.fillStyle = filter === 'gray' ? '#808080' : 'rgba(255,150,40,.55)';
+      q.fillRect(0, 0, W, H);
+      g.globalCompositeOperation = 'source-in';
+      g.drawImage(t, 0, 0);
+    }
+    return { img: c, top: y + top * h, box: [Math.max(0, x), Math.max(0, y), Math.min(W, w), Math.min(H, h)] };
   }
 
   function wrap(g, text, max) {
@@ -178,6 +200,12 @@
     return mix ? [i - 1, i] : [i];
   }
 
+  const spareCanvas = document.createElement('canvas');
+  function spare(W, H) {
+    if (spareCanvas.width !== W || spareCanvas.height !== H) { spareCanvas.width = W; spareCanvas.height = H; }
+    return spareCanvas.getContext('2d');
+  }
+
   function drawPhoto(g, p, media, i, t, alpha) {
     const s = p.slots[i], m0 = media[s.item], img = m0.image(), span = s.d + FADE;
     const x = clamp((t - s.at) / span, 0, 1);
@@ -185,14 +213,32 @@
     if (!p.still && !m0.steady) {
       const m = i % 4;
       z = m === 0 ? 1.03 + 0.14 * x : m === 1 ? 1.17 - 0.14 * x : 1.14;
+      if (m0.man) z = 1 + (z - 1) * 0.6;
       const room = (z - 1) / 2 * 0.9;
       if (m === 2) dx = (1 - 2 * x) * room * p.W;
       if (m === 3) dx = (2 * x - 1) * room * p.W;
-      if (m < 2) dy = (m ? 1 : -1) * (x - 0.5) * (z - 1) * 0.5 * p.H;
+      if (m < 2) dy = (m ? 1 : -1) * (x - 0.5) * (z - 1) * 0.2 * p.H;
     }
-    g.globalAlpha = alpha;
-    g.drawImage(img, (p.W - p.W * z) / 2 + dx, (p.H - p.H * z) / 2 + dy, p.W * z, p.H * z);
-    g.globalAlpha = 1;
+    const X = (p.W - p.W * z) / 2 + dx, Y = (p.H - p.H * z) * (m0.man ? 0.12 : 0.3) + dy;   // 머리가 잘리지 않게 위쪽을 덜 자른다
+    if (!m0.man || p.still) {
+      g.globalAlpha = alpha;
+      g.drawImage(img, X, Y, p.W * z, p.H * z);
+      if (m0.man) g.drawImage(m0.man.img, X, Y, p.W * z, p.H * z);
+      g.globalAlpha = 1;
+      return;
+    }
+    /* 입체 효과: 사람은 배경보다 앞으로 다가오면서 옆으로 살짝 더 움직인다. 발밑(아래쪽)은 맞춰 둔다 */
+    const layer = alpha < 1 ? spare(p.W, p.H) : g, b = m0.man.box, side = i % 2 ? 1 : -1;
+    const foot = b[1] + b[3], limit = (foot - p.H * 0.02) / Math.max(1, foot - m0.man.top);
+    const near = 1 + clamp(limit - 1, 0, 0.08) * (0.15 + 0.85 * x), shift = side * (x - 0.5) * 0.045 * p.W;
+    layer.drawImage(img, X, Y, p.W * z, p.H * z);
+    layer.save();
+    layer.translate(X, Y); layer.scale(z, z);
+    layer.beginPath(); layer.rect(b[0], b[1], b[2], b[3]); layer.clip();
+    layer.translate(p.W / 2 + shift, b[1] + b[3]); layer.scale(near, near); layer.translate(-p.W / 2, -b[1] - b[3]);
+    layer.drawImage(m0.man.img, 0, 0);
+    layer.restore();
+    if (layer !== g) { g.globalAlpha = alpha; g.drawImage(layer.canvas, 0, 0); g.globalAlpha = 1; }
   }
 
   const rnd = n => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
@@ -314,5 +360,5 @@
     if (edge < 1) { g.fillStyle = 'rgba(0,0,0,' + (1 - clamp(edge, 0, 1)) + ')'; g.fillRect(0, 0, W, H); }
   }
 
-  window.Render = { parsePrompt, compose, plan, draw, visible };
+  window.Render = { parsePrompt, compose, composeMan, plan, draw, visible };
 })();

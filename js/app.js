@@ -22,15 +22,21 @@
       ratio: o.ratio || $('ratio').value, flow: o.flow || $('flow').value,
       sec: o.sec || Math.min(20, Math.max(2, n || 5)),
       size: o.size || 1, speed: o.speed || 1, still: !!o.still,
+      depth: o.depth !== undefined ? o.depth : $('depth').value === 'on',
       filter: o.filter || '', fixedPos: o.fixedPos || 'top'
     };
   }
 
   function ready() {
     const p = Render.plan(settings());
-    const key = [p.W, p.H, p.filter, photos.map(x => x.id).join()].join('|');
+    const key = [p.W, p.H, p.filter, p.depth && !p.still, photos.map(x => x.id + (x.mask ? 'm' : '')).join()].join('|');
     if (key !== prepKey) {
       prepared = photos.map(x => {
+        if (x.mask && p.depth && !p.still) {
+          const { man, back, top } = Depth.split(x.canvas, x.mask);
+          const plate = Render.compose(back, back.width, back.height, p.W, p.H, p.filter);
+          return { image: () => plate, man: Render.composeMan(man, top, p.W, p.H, p.filter) };
+        }
         const still = Render.compose(x.canvas, x.canvas.width, x.canvas.height, p.W, p.H, p.filter);
         if (!x.film) return { image: () => still };
         const v = x.film, live = document.createElement('canvas');
@@ -58,7 +64,30 @@
     if (p.rush) info.push('그래도 자막이 빠르게 지나갑니다. 문구를 줄이면 읽기 편합니다.');
     $('promptInfo').textContent = info.join(' ');
     $('promptInfo').classList.toggle('warn', p.unknown.length > 0);
+    if (p.depth && !p.still) findPeople();
     $('play').disabled = $('save').disabled = !(photos.length || hasText(p)) || loading > 0;
+  }
+
+  /* 아직 살펴보지 않은 사진에서 사람을 찾는다. 안 되면 확대와 이동만으로 움직인다 */
+  async function findPeople() {
+    if (loading) return;
+    const todo = photos.filter(x => !x.film && x.mask === undefined);
+    if (!todo.length) return;
+    loading++;
+    try {
+      for (const x of todo) {
+        if (!photos.includes(x)) continue;
+        x.mask = null;
+        x.mask = await Depth.mask(x.canvas, say);
+      }
+      const done = photos.filter(x => x.mask).length, all = photos.filter(x => !x.film).length;
+      say(done ? '사진 ' + all + '장 중 ' + done + '장에 입체 효과를 넣었습니다.' : '뚜렷한 인물을 찾지 못해 확대와 이동으로 움직입니다.');
+    } catch (e) {
+      photos.forEach(x => { if (x.mask === undefined) x.mask = null; });
+      say('입체 효과를 쓰지 못해 확대와 이동으로 움직입니다. ' + e.message, true);
+    }
+    loading--;
+    refresh();
   }
 
   function countText() {
@@ -243,6 +272,7 @@
   addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); });
   addEventListener('dragleave', e => { if (!e.relatedTarget) $('drop').classList.remove('over'); });
   addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('over'); if (e.dataTransfer.files.length) addPhotos([...e.dataTransfer.files]); });
+  $('depth').onchange = () => { photos.forEach(x => { if (x.mask === null) x.mask = undefined; }); refresh(); };
   ['script', 'fixed', 'prompt', 'ratio', 'flow', 'sec'].forEach(id => $(id).addEventListener('input', refresh));
 
   /* 음악 */
@@ -359,6 +389,25 @@
   $('dirPick').onclick = () => { if (!run) pickDir().catch(e => say('폴더를 고르지 못했습니다: ' + e.message, true)); };
   if (canPick) store('readonly', k => k.get('dir')).then(d => { if (d) dir = d; dirUi(); }, () => {});
 
+  /* 녹화 장치는 처음 켤 때 1초쯤 멈춘다. 버릴 녹화를 잠깐 해서 미리 깨워 둔다 */
+  async function warmUp(stream, mime, p) {
+    const r = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 10e6 });
+    let got = false;
+    r.ondataavailable = e => { if (e.data.size) got = true; };
+    const ended = new Promise(ok => { r.onstop = ok; r.onerror = ok; });
+    r.start(200);
+    const t0 = performance.now();
+    await new Promise(done => {
+      const off = ticker(() => {
+        const t = performance.now() - t0;
+        Render.draw(g, p, prepared, 0);
+        if ((got && t > 1500) || t > 4000) { off(); done(); }
+      });
+    });
+    if (r.state !== 'inactive') r.stop();
+    await ended;
+  }
+
   async function start(recording) {
     if (run || loading || !(photos.length || hasText(ready()))) return;
     const me = run = { recording, cancelled: false, stop: null };
@@ -391,6 +440,9 @@
         dest = ac.createMediaStreamDestination();
         stream = cv.captureStream(30);
         if (sound) dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+        say('녹화를 준비하는 중입니다.');
+        await warmUp(stream, mime, p);
+        if (me.cancelled) { stream.getTracks().forEach(t => t.stop()); say('저장을 취소했습니다.'); return; }
         rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 10e6, audioBitsPerSecond: 192e3 });
         rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
         recDone = new Promise((ok, no) => { rec.onstop = ok; rec.onerror = e => no(e.error || new Error('녹화 오류')); });

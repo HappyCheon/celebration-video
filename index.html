@@ -25,15 +25,17 @@
   <fieldset><legend>3. 지시사항 <small>(선택)</small></legend>
     <textarea id="prompt" rows="2" aria-label="지시사항" placeholder="예: 천천히, 자막 크게, 풍선 날려줘&#10;이 칸만 적어도 됩니다: 어머니 생신 축하 영상 만들어줘"></textarea>
     <p id="promptInfo" class="info" role="status"></p>
-    <details><summary>알아듣는 말 보기</summary><p class="info">천천히 · 빠르게 · 세로 · 가로 · 흑백 · 따뜻하게 · 자막 크게 · 자막 작게 · 한 문장씩 · 옆으로 · 움직임 없이 · 고정 문구 아래(가운데, 위) · 사진당 7초 · 풍선(꽃가루, 하트, 불꽃) 날려줘<br>사진과 문구 없이 여기에만 적으면, 적은 말이 화면에 크게 나오는 짧은 영상이 됩니다.</p></details>
+    <details><summary>알아듣는 말 보기</summary><p class="info">천천히 · 빠르게 · 세로 · 가로 · 흑백 · 따뜻하게 · 자막 크게 · 자막 작게 · 한 문장씩 · 옆으로 · 움직임 없이 · 입체 효과 없이 · 고정 문구 아래(가운데, 위) · 사진당 7초 · 풍선(꽃가루, 하트, 불꽃) 날려줘<br>사진과 문구 없이 여기에만 적으면, 적은 말이 화면에 크게 나오는 짧은 영상이 됩니다.</p></details>
   </fieldset>
   <fieldset><legend>4. 소리와 모양</legend>
     <div class="grid">
       <label>나레이션 음성<select id="voice"><option value="none" selected>없음</option><option value="male">남자</option><option value="female">여자</option></select></label>
       <label>화면 비율<select id="ratio"><option value="h">가로 (16:9)</option><option value="v">세로 (9:16)</option></select></label>
+      <label>사진 움직임<select id="depth"><option value="on">입체 효과</option><option value="off">확대와 이동만</option></select></label>
       <label>자막 방식<select id="flow"><option value="ticker">옆으로 흐르기</option><option value="line">한 문장씩</option></select></label>
       <label>사진당 시간(초)<input id="sec" type="number" min="2" max="20" step="0.5" value="5"></label>
     </div>
+    <p class="info">입체 효과는 사진 속 인물을 배경보다 앞으로 띄워 움직입니다. 얼굴과 몸은 바뀌지 않습니다. 처음 한 번 약 30MB를 내려받습니다.</p>
     <div id="voiceBox" hidden><p class="info warn"><b>휴대폰에서는 꼭 와이파이(Wi-Fi)에 연결하고 저장하세요. 음성 파일이 약 400MB입니다.</b></p><p class="info" id="voiceInfo"></p><p class="info">사용 조건에 따라 영상 구석에 작게 "AI 음성"이라고 표시합니다. <a href="https://huggingface.co/supertone-oss-archive/supertonic-3/blob/main/LICENSE" target="_blank" rel="noopener">음성 사용 조건(영문)</a></p><button type="button" id="voiceTest">음성 미리듣기</button></div>
     <label for="music">배경음악 파일 <small>(선택)</small></label>
     <div class="row"><input id="music" type="file" accept="audio/*"><button type="button" id="musicClear" hidden>음악 빼기</button></div>
@@ -66,6 +68,8 @@
   </form>
 </dialog>
 <script src="js/render.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/depth.js"></script>
 <script src="js/voice.js"></script>
 <script src="js/app.js"></script>
 </body>
