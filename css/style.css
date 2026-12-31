@@ -1,0 +1,33 @@
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#f4f6f5;color:#1d2a27;font:16px/1.6 "Malgun Gothic","Apple SD Gothic Neo",sans-serif;word-break:keep-all}
+header{padding:24px 28px 8px}h1{margin:0;font-size:26px}header p{margin:4px 0 0;color:#50605b}
+main{display:grid;grid-template-columns:minmax(320px,460px) 1fr;gap:24px;padding:16px 28px 40px;align-items:start}
+fieldset{border:1px solid #cfd8d4;border-radius:8px;background:#fff;margin:0 0 14px;padding:12px 16px 16px;min-width:0}
+legend{font-weight:700;padding:0 6px}small{color:#50605b;font-weight:400}
+label{display:block;margin-top:8px}
+textarea,select,input[type=text],input[type=number]{width:100%;font:inherit;padding:8px 10px;border:1px solid #9aaba5;border-radius:6px;background:#fff;color:inherit}
+textarea{resize:vertical}
+.drop{border:2px dashed #7d938b;border-radius:8px;padding:20px;text-align:center;cursor:pointer}
+.drop.over,.drop:focus-within{border-color:#12665a;background:#e6f2ef}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.thumbs{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}
+.thumbs li{border:1px solid #cfd8d4;border-radius:6px;overflow:hidden;background:#fafbfa}
+.thumbs canvas{display:block;width:100%;height:76px}
+.thumbs div{display:flex}.thumbs button{flex:1;border:0;border-radius:0;padding:4px 0;background:none;color:#1d2a27}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row input{min-width:0;flex:1}
+button,.btn{font:inherit;padding:9px 18px;border:1px solid #12665a;border-radius:6px;background:#fff;color:#12665a;cursor:pointer;text-decoration:none;display:inline-block}
+button.main,.btn{background:#12665a;color:#fff}.small{padding:4px 12px;font-size:14px}.stage .row{margin-top:10px}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #d98a1f;outline-offset:2px}
+.info{margin:6px 0;font-size:14px;color:#50605b}.warn{color:#8a4b00}
+.stage{position:sticky;top:16px;min-width:0}
+#cv{display:block;max-width:100%;max-height:68vh;background:#111;border-radius:8px}
+progress{width:100%;margin-top:12px;accent-color:#12665a}.status{min-height:1.6em;font-weight:700}
+#out{display:block;max-width:100%;max-height:50vh;margin-bottom:10px}
+@media(max-width:860px){main{grid-template-columns:1fr;padding:12px}.stage{position:static}}
+dialog{border:0;border-radius:10px;padding:22px;max-width:460px;color:inherit}dialog::backdrop{background:rgba(0,0,0,.5)}
+dialog h2{margin:0 0 12px;font-size:20px}dialog button{display:block;width:100%;text-align:left;margin-top:10px}
+dialog b,dialog span{display:block}dialog span{color:#50605b;font-size:14px}dialog .plain{border-color:transparent;text-align:center}
+.thumbs .range{display:flex;align-items:center;gap:3px;margin:0;padding:4px;font-size:13px}.thumbs .range input{padding:3px;font-size:13px;min-width:0;flex:1}
+.thumbs .more{width:100%;font-size:13px;border-top:1px solid #cfd8d4}
+@media(pointer:coarse){button,.btn,select{min-height:44px}.thumbs{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}.thumbs .range input{min-height:40px;font-size:16px}}
