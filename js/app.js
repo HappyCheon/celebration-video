@@ -344,51 +344,6 @@
     : ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.42E028', 'video/mp4;codecs=avc1']
   ).concat(['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']).find(t => MediaRecorder.isTypeSupported(t));
 
-  /* 저장 폴더: 한 번 고르면 브라우저가 기억한다 */
-  let dir = null;
-  const canPick = !PHONE && typeof window.showDirectoryPicker === 'function';   // 휴대폰에서는 묻지 않고 바로 다운로드한다
-  function store(mode, fn) {
-    return new Promise((ok, no) => {
-      const q = indexedDB.open('celebration-video', 1);
-      q.onupgradeneeded = () => q.result.createObjectStore('kv');
-      q.onerror = () => no(q.error);
-      q.onsuccess = () => {
-        try {
-          const tx = q.result.transaction('kv', mode), a = fn(tx.objectStore('kv'));
-          tx.oncomplete = () => { ok(a.result); q.result.close(); };
-          tx.onerror = () => no(tx.error);
-        } catch (e) { no(e); }
-      };
-    });
-  }
-  function dirUi() {
-    $('dirName').textContent = !canPick ? '폴더를 묻지 않고 다운로드로 바로 저장합니다.'
-      : dir ? '저장 폴더: ' + dir.name : '저장 폴더: 아직 고르지 않음 (이 프로그램 폴더 안의 movie 폴더를 골라 주세요)';
-    $('dirPick').hidden = !canPick;
-    $('dirPick').textContent = dir ? '폴더 바꾸기' : '저장 폴더 고르기';
-  }
-  async function pickDir() {
-    try { dir = await window.showDirectoryPicker({ id: 'movie', mode: 'readwrite' }); }
-    catch (e) { if (e.name === 'AbortError') return false; throw e; }
-    try { await store('readwrite', k => k.put(dir, 'dir')); } catch (e) { /* 기억하지 못해도 이번에는 쓸 수 있다 */ }
-    dirUi();
-    return true;
-  }
-  /* 버튼을 누른 직후에만 권한을 물을 수 있어 녹화 전에 확인한다 */
-  async function dirReady() {
-    if (!canPick) return true;
-    if (!dir) return pickDir();
-    if (await dir.queryPermission({ mode: 'readwrite' }) === 'granted') return true;
-    return await dir.requestPermission({ mode: 'readwrite' }) === 'granted';
-  }
-  async function writeFile(name, blob) {
-    const h = await dir.getFileHandle(name, { create: true }), w = await h.createWritable();
-    await w.write(blob);
-    await w.close();
-  }
-  $('dirPick').onclick = () => { if (!run) pickDir().catch(e => say('폴더를 고르지 못했습니다: ' + e.message, true)); };
-  if (canPick) store('readonly', k => k.get('dir')).then(d => { if (d) dir = d; dirUi(); }, () => {});
-
   /* 녹화 장치는 처음 켤 때 1초쯤 멈춘다. 버릴 녹화를 잠깐 해서 미리 깨워 둔다 */
   async function warmUp(stream, mime, p) {
     const r = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 10e6 });
@@ -411,13 +366,12 @@
   async function start(recording) {
     if (run || loading || !(photos.length || hasText(ready()))) return;
     const me = run = { recording, cancelled: false, stop: null };
-    lock(true); $('dirPick').disabled = true;
+    lock(true);
     /* 휴대폰은 버튼을 누른 순간에만 소리 재생을 허락하므로 미리 한 번 재생해 둔다 */
     photos.forEach(x => { if (x.film) x.film.play().then(() => { if (!x.slot) x.film.pause(); }, () => {}); });
     let awake = null;
     $('play').disabled = true; $('save').disabled = true;
     try {
-      if (recording && !await dirReady()) { say('저장 폴더를 고르거나 허용해야 저장할 수 있습니다. [영상 저장]을 다시 눌러 주세요.', true); return; }
       const ac = audio();
       await ac.resume();
       let p = ready();
@@ -511,14 +465,9 @@
           $('share').hidden = !(PHONE && navigator.canShare && navigator.canShare({ files: [file] }));
           $('share').onclick = () => navigator.share({ files: [file] }).catch(e => { if (e.name !== 'AbortError') say('공유하지 못했습니다. 내려받기를 이용해 주세요.', true); });
           $('result').hidden = false;
-          let where = '';
-          if (dir) {
-            try { await writeFile(name, blob); where = dir.name + ' 폴더에 ' + name + ' 파일로 저장했습니다.'; }
-            catch (e) { where = dir.name + ' 폴더에 저장하지 못해 다운로드 폴더로 보냈습니다. (' + e.message + ')'; }
-          }
-          if (!where || /못해/.test(where)) { $('link').click(); where = where || '다운로드 폴더에 ' + name + ' 파일로 저장됩니다.'; }
+          $('link').click();
           const note = ext === 'webm' ? ' 이 브라우저는 MP4 저장을 지원하지 않아 WEBM 형식입니다.' : !/avc/.test(type) || /opus/.test(type) ? ' 이 브라우저에서 만든 형식은 일부 재생기에서 열리지 않을 수 있습니다.' : '';
-          say('완성했습니다. ' + where + note + ((films.length || PHONE) && hiddenOnce ? ' 저장 중에 화면이 가려져 영상이 끊겼을 수 있으니 확인해 주세요.' : ''));
+          say('완성했습니다. 다운로드 폴더에 ' + name + ' 파일로 저장됩니다.' + note + ((films.length || PHONE) && hiddenOnce ? ' 저장 중에 화면이 가려져 영상이 끊겼을 수 있으니 확인해 주세요.' : ''));
         }
       }
     } catch (e) { say('문제가 생겼습니다: ' + e.message, true); }
@@ -529,7 +478,6 @@
       $('bar').hidden = true; $('bar').value = 0;
       $('play').textContent = '미리보기'; $('save').textContent = '영상 저장';
       lock(false);
-      $('dirPick').disabled = false;
     }
   }
   const toggle = rec => () => { if (run) { run.cancelled = true; if (run.stop) run.stop(); } else start(rec); };
@@ -537,5 +485,5 @@
   $('save').onclick = toggle(true);
   addEventListener('beforeunload', e => { if (run && run.recording) e.preventDefault(); });
 
-  dirUi(); voiceUi(); refresh();
+  voiceUi(); refresh();
 })();

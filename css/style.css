@@ -17,7 +17,7 @@ textarea{resize:vertical}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row input{min-width:0;flex:1}
 button,.btn{font:inherit;padding:9px 18px;border:1px solid #12665a;border-radius:6px;background:#fff;color:#12665a;cursor:pointer;text-decoration:none;display:inline-block}
-button.main,.btn{background:#12665a;color:#fff}.small{padding:4px 12px;font-size:14px}.stage .row{margin-top:10px}button:disabled{opacity:.45;cursor:default}
+button.main,.btn{background:#12665a;color:#fff}.stage .row{margin-top:10px}button:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:3px solid #d98a1f;outline-offset:2px}
 .info{margin:6px 0;font-size:14px;color:#50605b}.warn{color:#8a4b00}
 .stage{position:sticky;top:16px;min-width:0}
