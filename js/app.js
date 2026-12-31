@@ -346,7 +346,7 @@
 
   /* 저장 폴더: 한 번 고르면 브라우저가 기억한다 */
   let dir = null;
-  const canPick = typeof window.showDirectoryPicker === 'function';
+  const canPick = !PHONE && typeof window.showDirectoryPicker === 'function';   // 휴대폰에서는 묻지 않고 바로 다운로드한다
   function store(mode, fn) {
     return new Promise((ok, no) => {
       const q = indexedDB.open('celebration-video', 1);
@@ -362,7 +362,7 @@
     });
   }
   function dirUi() {
-    $('dirName').textContent = !canPick ? '이 기기에서는 폴더를 지정할 수 없어 다운로드로 저장합니다.'
+    $('dirName').textContent = !canPick ? '폴더를 묻지 않고 다운로드로 바로 저장합니다.'
       : dir ? '저장 폴더: ' + dir.name : '저장 폴더: 아직 고르지 않음 (이 프로그램 폴더 안의 movie 폴더를 골라 주세요)';
     $('dirPick').hidden = !canPick;
     $('dirPick').textContent = dir ? '폴더 바꾸기' : '저장 폴더 고르기';
