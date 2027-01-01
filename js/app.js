@@ -347,7 +347,7 @@
   /* 녹화 장치는 처음 켤 때 1초쯤 멈춘다. 버릴 녹화를 잠깐 해서 미리 깨워 둔다.
      브라우저가 된다고 답해도 실제로 녹화하면 곧바로 오류가 나는 형식이 있어(윈도우 크롬의 MP4+AAC 등)
      차례로 해 보고, 실제로 영상 데이터가 나오는 형식을 돌려준다. 하나도 안 되면 null */
-  async function warmUp(stream, sound, p) {
+  async function warmUp(stream, vtrack, sound, p) {
     for (const mime of types(sound)) {
       let r, got = 0, bad = false;
       try { r = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 10e6 }); } catch (e) { continue; }
@@ -359,6 +359,7 @@
         const off = ticker(() => {
           const t = performance.now() - t0;
           Render.draw(g, p, prepared, (t / 1000) * 0.4);
+          if (vtrack) vtrack.requestFrame();
           if (bad || (got && t > 1500) || t > 4000) { off(); done(); }
         });
       });
@@ -393,11 +394,15 @@
       Render.draw(g, p, prepared, 0);
       const films = photos.filter(x => x.film), keep = $('filmSound').checked, sound = !!musicBuf || !!p.says || (films.length > 0 && keep);
       let hiddenOnce = false;
-      let rec = null, chunks = [], recDone = null, dest = null, stream = null;
+      let rec = null, chunks = [], recDone = null, dest = null, stream = null, vtrack = null;
       if (recording) {
         if (!window.MediaRecorder) throw new Error('이 브라우저는 영상 저장을 지원하지 않습니다. 크롬이나 엣지에서 열어 주세요.');
         dest = ac.createMediaStreamDestination();
-        stream = cv.captureStream(30);
+        /* 그림을 그릴 때마다 requestFrame()으로 한 장씩 넘긴다.
+           fps를 정해 자동으로 넘기게 하면, 그림이 느린 컴퓨터에서는 프레임마다 1/30초씩 채워져
+           영상 길이가 실제보다 짧아진다(51초를 찍었는데 20초짜리 영상이 되고 마지막 동영상이 사라짐) */
+        stream = cv.captureStream(0);
+        vtrack = stream.getVideoTracks()[0];
         if (sound) {
           dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
           /* 사진만 나오는 구간처럼 소리가 없는 동안에도 녹화기의 소리 길이 끊기지 않게, 들리지 않는 0 신호를 계속 흘려보낸다.
@@ -406,7 +411,7 @@
           hold = ac.createConstantSource(); hold.offset.value = 0; hold.connect(dest); hold.start();
         }
         say('녹화를 준비하는 중입니다.');
-        const mime = await warmUp(stream, sound, p);
+        const mime = await warmUp(stream, vtrack, sound, p);
         if (me.cancelled) { stream.getTracks().forEach(t => t.stop()); say('저장을 취소했습니다.'); return; }
         if (!mime) throw new Error('이 브라우저는 영상 저장을 지원하지 않습니다. 크롬이나 엣지에서 열어 주세요.');
         Render.draw(g, p, prepared, 0);
@@ -415,6 +420,7 @@
         recDone = new Promise((ok, no) => { rec.onstop = ok; rec.onerror = e => no(e.error || new Error('녹화 오류')); });
         recDone.catch(() => { if (me.stop) me.stop(); });
         rec.start(1000);
+        if (vtrack) vtrack.requestFrame();
       }
       const out = recording ? dest : ac.destination, t0 = ac.currentTime + 0.05;
       let src = null;
@@ -454,6 +460,7 @@
           if (document.hidden) hiddenOnce = true;
           if (t < p.total) syncFilms(p, t);
           Render.draw(g, p, prepared, Math.min(t, p.total));
+          if (vtrack) vtrack.requestFrame();
           $('bar').value = Math.min(1, t / p.total);
           if (t >= p.total) me.stop();
         });
