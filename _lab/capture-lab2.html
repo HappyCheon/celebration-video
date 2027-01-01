@@ -7,7 +7,7 @@ document.getElementById('dl').onclick = e => { if (!lastBlob) { e.preventDefault
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 window.trial2 = async (o) => {
-  const { mode='auto', fps=30, secs=20, mime='video/mp4;codecs=avc1.640028,opus', w=1920, h=1080, warm=0, drawVideo=true, ticker=false, zoomTrack=false, video='_lab/v1.mp4', videoAudio=false, pauseAt=0, resumeAt=0, wrf=false, liveSmall=0, readback=false } = o;
+  const { mode='auto', fps=30, secs=20, mime='video/mp4;codecs=avc1.640028,opus', w=1920, h=1080, warm=0, drawVideo=true, ticker=false, zoomTrack=false, video='_lab/v1.mp4', videoAudio=false, pauseAt=0, resumeAt=0, wrf=false, liveSmall=0, readback=false, silent=false } = o;
   let paused = false, resumed = false;
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d', Object.assign({alpha:false}, wrf ? {willReadFrequently:true} : {}));
   const ac = new AudioContext(); await ac.resume();
@@ -19,7 +19,8 @@ window.trial2 = async (o) => {
     else v.muted = true;
     await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('video load fail')); });
     v.play().catch(() => {});
-  } else { const osc = ac.createOscillator(); osc.frequency.value = 440; osc.connect(dest); osc.start(); }
+  } else if (!silent) { const osc = ac.createOscillator(); osc.frequency.value = 440; osc.connect(dest); osc.start(); }
+  if (silent && drawVideo) { v.muted = true; }
   const stream = mode === 'auto' ? cv.captureStream(fps) : cv.captureStream(0);
   const vtrack = stream.getVideoTracks()[0];
   dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
@@ -82,7 +83,7 @@ window.trial2 = async (o) => {
   await new Promise(r => { pv.onloadedmetadata = r; pv.onerror = r; });
   let dur = pv.duration;
   if (!isFinite(dur)) { pv.currentTime = 1e6; await new Promise(r => { pv.onseeked = r; setTimeout(r, 1500); }); dur = pv.currentTime; }
-  const r2 = {mode, fps, secs, warm, w, h, drawVideo, ticker, zoomTrack, videoAudio, pauseAt, resumeAt, wrf, liveSmall, readback, frames, wall: +((performance.now()/1) - w0).toFixed(0), videoDur: +dur.toFixed(2), size: lastBlob.size, err: rec.err, recMime: rec.r.mimeType, maxGap: Math.round(maxGap), data: rec.dataTimes, warmInfo, log};
+  const r2 = {mode, fps, secs, warm, w, h, drawVideo, ticker, zoomTrack, videoAudio, pauseAt, resumeAt, wrf, liveSmall, readback, silent, frames, wall: +((performance.now()/1) - w0).toFixed(0), videoDur: +dur.toFixed(2), size: lastBlob.size, err: rec.err, recMime: rec.r.mimeType, maxGap: Math.round(maxGap), data: rec.dataTimes, warmInfo, log};
   r2.wall = +((performance.now() - w0)/1000).toFixed(2);
   document.getElementById('out').textContent = JSON.stringify(r2);
   return r2;
