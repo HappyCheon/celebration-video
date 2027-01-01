@@ -7,9 +7,9 @@ document.getElementById('dl').onclick = e => { if (!lastBlob) { e.preventDefault
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 window.trial2 = async (o) => {
-  const { mode='auto', fps=30, secs=20, mime='video/mp4;codecs=avc1.640028,opus', w=1920, h=1080, warm=0, drawVideo=true, ticker=false, zoomTrack=false, video='_lab/v1.mp4', videoAudio=false, pauseAt=0, resumeAt=0 } = o;
+  const { mode='auto', fps=30, secs=20, mime='video/mp4;codecs=avc1.640028,opus', w=1920, h=1080, warm=0, drawVideo=true, ticker=false, zoomTrack=false, video='_lab/v1.mp4', videoAudio=false, pauseAt=0, resumeAt=0, wrf=false, liveSmall=0, readback=false } = o;
   let paused = false, resumed = false;
-  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d', {alpha:false});
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d', Object.assign({alpha:false}, wrf ? {willReadFrequently:true} : {}));
   const ac = new AudioContext(); await ac.resume();
   const dest = ac.createMediaStreamDestination();
   let v = null, gain = null;
@@ -23,18 +23,20 @@ window.trial2 = async (o) => {
   const stream = mode === 'auto' ? cv.captureStream(fps) : cv.captureStream(0);
   const vtrack = stream.getVideoTracks()[0];
   dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
-  const live = document.createElement('canvas'); live.width = w; live.height = h; const lg = live.getContext('2d');
+  const lw = liveSmall || w, lh = liveSmall ? Math.round(liveSmall * h / w) : h;
+  const live = document.createElement('canvas'); live.width = lw; live.height = lh; const lg = live.getContext('2d');
   const paint = (t) => {
     if (v && pauseAt && !paused && t >= pauseAt) { paused = true; v.pause(); v.currentTime = 0; }
     if (v && resumeAt && !resumed && t >= resumeAt) { resumed = true; v.play().catch(()=>{}); }
     g.fillStyle = '#123'; g.fillRect(0, 0, w, h);
     if (v && v.readyState >= 2) {
       if (zoomTrack) {
-        lg.drawImage(v, 0, 0, w, h);
+        lg.drawImage(v, 0, 0, lw, lh);
         const z = 1.03 + 0.14 * ((t % 5) / 5);
         g.drawImage(live, (w - w*z)/2, (h - h*z)/2, w*z, h*z);
       } else g.drawImage(v, 0, 0, w, h);
     } else { g.fillStyle = '#0a0'; g.fillRect(0, 0, w, h); }
+    if (readback) g.getImageData(0, 0, 1, 1);
     g.fillStyle = '#fff'; g.font = 'bold 80px sans-serif'; g.fillText('T=' + t.toFixed(2), 40, h - 40);
     if (mode === 'manual') vtrack.requestFrame();
   };
@@ -80,7 +82,7 @@ window.trial2 = async (o) => {
   await new Promise(r => { pv.onloadedmetadata = r; pv.onerror = r; });
   let dur = pv.duration;
   if (!isFinite(dur)) { pv.currentTime = 1e6; await new Promise(r => { pv.onseeked = r; setTimeout(r, 1500); }); dur = pv.currentTime; }
-  const r2 = {mode, fps, secs, warm, w, h, drawVideo, ticker, zoomTrack, videoAudio, pauseAt, resumeAt, frames, wall: +((performance.now()/1) - w0).toFixed(0), videoDur: +dur.toFixed(2), size: lastBlob.size, err: rec.err, recMime: rec.r.mimeType, maxGap: Math.round(maxGap), data: rec.dataTimes, warmInfo, log};
+  const r2 = {mode, fps, secs, warm, w, h, drawVideo, ticker, zoomTrack, videoAudio, pauseAt, resumeAt, wrf, liveSmall, readback, frames, wall: +((performance.now()/1) - w0).toFixed(0), videoDur: +dur.toFixed(2), size: lastBlob.size, err: rec.err, recMime: rec.r.mimeType, maxGap: Math.round(maxGap), data: rec.dataTimes, warmInfo, log};
   r2.wall = +((performance.now() - w0)/1000).toFixed(2);
   document.getElementById('out').textContent = JSON.stringify(r2);
   return r2;
