@@ -14,7 +14,7 @@ window.trial2 = async (o) => {
   const dest = ac.createMediaStreamDestination();
   let v = null, gain = null;
   if (drawVideo) {
-    v = document.createElement('video'); v.src = video; v.playsInline = true; v.crossOrigin = 'anonymous'; v.loop = true;
+    v = document.createElement('video'); v.src = video; v.playsInline = true; v.loop = true;
     if (videoAudio) { gain = ac.createGain(); ac.createMediaElementSource(v).connect(gain); gain.connect(dest); }
     else v.muted = true;
     await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = () => no(new Error('video load fail')); });
