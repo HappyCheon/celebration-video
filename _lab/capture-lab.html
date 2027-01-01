@@ -1,0 +1,44 @@
+<!doctype html><meta charset=utf-8><body><script>
+async function trial(mode, fps, secs, mime, slowMs) {
+  const cv = document.createElement('canvas'); cv.width = 1280; cv.height = 720; const g = cv.getContext('2d', {alpha:false});
+  const ac = new AudioContext(); await ac.resume();
+  const dest = ac.createMediaStreamDestination();
+  const osc = ac.createOscillator(); osc.frequency.value = 440; osc.connect(dest); osc.start();
+  const stream = mode === 'auto' ? cv.captureStream(fps) : cv.captureStream(0);
+  const vtrack = stream.getVideoTracks()[0];
+  dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+  let rec; const chunks = [];
+  try { rec = new MediaRecorder(stream, {mimeType: mime, videoBitsPerSecond: 4e6}); } catch (e) { return {err: String(e)}; }
+  let err = null; rec.onerror = e => err = e.error ? e.error.name + ': ' + e.error.message : 'err';
+  rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  const stopped = new Promise(ok => rec.onstop = ok);
+  rec.start(1000);
+  const w0 = performance.now();
+  let frames = 0;
+  await new Promise(done => {
+    const step = () => {
+      const t = (performance.now() - w0) / 1000;
+      g.fillStyle = 'hsl(' + ((t * 60) % 360) + ',80%,50%)'; g.fillRect(0, 0, 1280, 720);
+      g.fillStyle = '#fff'; g.font = 'bold 90px sans-serif'; g.fillText('T=' + t.toFixed(2), 100, 360);
+      if (mode === 'manual') vtrack.requestFrame();
+      frames++;
+      if (slowMs) { const e = performance.now() + slowMs; while (performance.now() < e); }
+      if (t >= secs) { done(); return; }
+      if (mode === 'manual') setTimeout(step, 1000 / fps);
+      else requestAnimationFrame(step);
+    };
+    if (mode === 'manual') setTimeout(step, 0); else requestAnimationFrame(step);
+  });
+  rec.stop(); await stopped; osc.stop();
+  const blob = new Blob(chunks, {type: rec.mimeType.split(';')[0]});
+  window.__last = {blob, frames, wall: (performance.now() - w0) / 1000, err, recMime: rec.mimeType};
+  // measure duration via video element
+  const url = URL.createObjectURL(blob); const v = document.createElement('video'); v.src = url;
+  await new Promise(r => { v.onloadedmetadata = r; v.onerror = r; });
+  let dur = v.duration;
+  if (!isFinite(dur)) { v.currentTime = 1e6; await new Promise(r => { v.onseeked = r; setTimeout(r, 1500); }); dur = v.currentTime; }
+  return {mode, fps, slowMs, frames, wall: +(window.__last.wall.toFixed(2)), videoDur: +dur.toFixed(2), size: blob.size, err, recMime: rec.mimeType, isInf: !isFinite(dur)};
+}
+window.trial = trial;
+window.b64 = async () => { const buf = await window.__last.blob.arrayBuffer(); let s=''; const u = new Uint8Array(buf); for (let i=0;i<u.length;i+=0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i+0x8000)); return btoa(s); };
+</script>
