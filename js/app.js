@@ -358,7 +358,7 @@
       await new Promise(done => {
         const off = ticker(() => {
           const t = performance.now() - t0;
-          Render.draw(g, p, prepared, 0);
+          Render.draw(g, p, prepared, (t / 1000) * 0.4);
           if (bad || (got && t > 1500) || t > 4000) { off(); done(); }
         });
       });
@@ -398,11 +398,18 @@
         if (!window.MediaRecorder) throw new Error('이 브라우저는 영상 저장을 지원하지 않습니다. 크롬이나 엣지에서 열어 주세요.');
         dest = ac.createMediaStreamDestination();
         stream = cv.captureStream(30);
-        if (sound) dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+        if (sound) {
+          dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+          /* 사진만 나오는 구간처럼 소리가 없는 동안에도 녹화기의 소리 길이 끊기지 않게, 들리지 않는 0 신호를 계속 흘려보낸다.
+             윈도우 크롬은 소리가 비어 있는 동안 녹화가 멈춰 버려 뒷부분(특히 마지막 동영상)이 저장되지 않는다.
+             준비(워밍업) 녹화 때부터 흘려보내야 소리가 필요한 형식(MP4+AAC 등)의 결함도 미리 가려낼 수 있다 */
+          hold = ac.createConstantSource(); hold.offset.value = 0; hold.connect(dest); hold.start();
+        }
         say('녹화를 준비하는 중입니다.');
         const mime = await warmUp(stream, sound, p);
         if (me.cancelled) { stream.getTracks().forEach(t => t.stop()); say('저장을 취소했습니다.'); return; }
         if (!mime) throw new Error('이 브라우저는 영상 저장을 지원하지 않습니다. 크롬이나 엣지에서 열어 주세요.');
+        Render.draw(g, p, prepared, 0);
         rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 10e6, audioBitsPerSecond: 192e3 });
         rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
         recDone = new Promise((ok, no) => { rec.onstop = ok; rec.onerror = e => no(e.error || new Error('녹화 오류')); });
@@ -410,9 +417,6 @@
         rec.start(1000);
       }
       const out = recording ? dest : ac.destination, t0 = ac.currentTime + 0.05;
-      /* 사진만 나오는 구간처럼 소리가 없는 동안에도 녹화기의 소리 길이 끊기지 않게, 들리지 않는 0 신호를 계속 흘려보낸다.
-         윈도우 크롬은 소리가 비어 있는 동안 녹화가 멈춰 버려 뒷부분(특히 마지막 동영상)이 저장되지 않는다 */
-      if (recording && sound) { hold = ac.createConstantSource(); hold.offset.value = 0; hold.connect(dest); hold.start(); }
       let src = null;
       const voices = [], bed = ac.createGain();     // bed: 음악과 동영상 소리. 음성이 나올 때 줄인다
       bed.connect(out);
