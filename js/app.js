@@ -339,28 +339,34 @@
   }
 
   /* 어디서나 열리는 H.264 MP4를 먼저 쓰고, 안 되면 다른 형식을 쓴다 */
-  const pickType = sound => (sound
+  const types = sound => (sound
     ? ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.42E028,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4;codecs=avc1.640028,opus']
     : ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.42E028', 'video/mp4;codecs=avc1']
-  ).concat(['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']).find(t => MediaRecorder.isTypeSupported(t));
+  ).concat(['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']).filter(t => MediaRecorder.isTypeSupported(t));
 
-  /* 녹화 장치는 처음 켤 때 1초쯤 멈춘다. 버릴 녹화를 잠깐 해서 미리 깨워 둔다 */
-  async function warmUp(stream, mime, p) {
-    const r = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 10e6 });
-    let got = false;
-    r.ondataavailable = e => { if (e.data.size) got = true; };
-    const ended = new Promise(ok => { r.onstop = ok; r.onerror = ok; });
-    r.start(200);
-    const t0 = performance.now();
-    await new Promise(done => {
-      const off = ticker(() => {
-        const t = performance.now() - t0;
-        Render.draw(g, p, prepared, 0);
-        if ((got && t > 1500) || t > 4000) { off(); done(); }
+  /* 녹화 장치는 처음 켤 때 1초쯤 멈춘다. 버릴 녹화를 잠깐 해서 미리 깨워 둔다.
+     브라우저가 된다고 답해도 실제로 녹화하면 곧바로 오류가 나는 형식이 있어(윈도우 크롬의 MP4+AAC 등)
+     차례로 해 보고, 실제로 영상 데이터가 나오는 형식을 돌려준다. 하나도 안 되면 null */
+  async function warmUp(stream, sound, p) {
+    for (const mime of types(sound)) {
+      let r, got = 0, bad = false;
+      try { r = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 10e6 }); } catch (e) { continue; }
+      r.ondataavailable = e => { if (e.data.size) got += e.data.size; };
+      const ended = new Promise(ok => { r.onstop = ok; r.onerror = () => { bad = true; ok(); }; });
+      try { r.start(200); } catch (e) { continue; }
+      const t0 = performance.now();
+      await new Promise(done => {
+        const off = ticker(() => {
+          const t = performance.now() - t0;
+          Render.draw(g, p, prepared, 0);
+          if (bad || (got && t > 1500) || t > 4000) { off(); done(); }
+        });
       });
-    });
-    if (r.state !== 'inactive') r.stop();
-    await ended;
+      if (r.state !== 'inactive') { try { r.stop(); } catch (e) { /* 이미 끝났다 */ } }
+      await ended;
+      if (!bad && got) return mime;
+    }
+    return null;
   }
 
   async function start(recording) {
@@ -369,7 +375,7 @@
     lock(true);
     /* 휴대폰은 버튼을 누른 순간에만 소리 재생을 허락하므로 미리 한 번 재생해 둔다 */
     photos.forEach(x => { if (x.film) x.film.play().then(() => { if (!x.slot) x.film.pause(); }, () => {}); });
-    let awake = null;
+    let awake = null, hold = null;
     $('play').disabled = true; $('save').disabled = true;
     try {
       const ac = audio();
@@ -388,15 +394,15 @@
       const films = photos.filter(x => x.film), keep = $('filmSound').checked, sound = !!musicBuf || !!p.says || (films.length > 0 && keep);
       let hiddenOnce = false;
       let rec = null, chunks = [], recDone = null, dest = null, stream = null;
-      const mime = recording && window.MediaRecorder ? pickType(sound) : null;
       if (recording) {
-        if (!mime) throw new Error('이 브라우저는 영상 저장을 지원하지 않습니다. 크롬이나 엣지에서 열어 주세요.');
+        if (!window.MediaRecorder) throw new Error('이 브라우저는 영상 저장을 지원하지 않습니다. 크롬이나 엣지에서 열어 주세요.');
         dest = ac.createMediaStreamDestination();
         stream = cv.captureStream(30);
         if (sound) dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
         say('녹화를 준비하는 중입니다.');
-        await warmUp(stream, mime, p);
+        const mime = await warmUp(stream, sound, p);
         if (me.cancelled) { stream.getTracks().forEach(t => t.stop()); say('저장을 취소했습니다.'); return; }
+        if (!mime) throw new Error('이 브라우저는 영상 저장을 지원하지 않습니다. 크롬이나 엣지에서 열어 주세요.');
         rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 10e6, audioBitsPerSecond: 192e3 });
         rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
         recDone = new Promise((ok, no) => { rec.onstop = ok; rec.onerror = e => no(e.error || new Error('녹화 오류')); });
@@ -404,6 +410,9 @@
         rec.start(1000);
       }
       const out = recording ? dest : ac.destination, t0 = ac.currentTime + 0.05;
+      /* 사진만 나오는 구간처럼 소리가 없는 동안에도 녹화기의 소리 길이 끊기지 않게, 들리지 않는 0 신호를 계속 흘려보낸다.
+         윈도우 크롬은 소리가 비어 있는 동안 녹화가 멈춰 버려 뒷부분(특히 마지막 동영상)이 저장되지 않는다 */
+      if (recording && sound) { hold = ac.createConstantSource(); hold.offset.value = 0; hold.connect(dest); hold.start(); }
       let src = null;
       const voices = [], bed = ac.createGain();     // bed: 음악과 동영상 소리. 음성이 나올 때 줄인다
       bed.connect(out);
@@ -470,8 +479,12 @@
           say('완성했습니다. 다운로드 폴더에 ' + name + ' 파일로 저장됩니다.' + note + ((films.length || PHONE) && hiddenOnce ? ' 저장 중에 화면이 가려져 영상이 끊겼을 수 있으니 확인해 주세요.' : ''));
         }
       }
-    } catch (e) { say('문제가 생겼습니다: ' + e.message, true); }
+    } catch (e) {
+      const enc = e && e.name === 'EncodingError';
+      say(enc ? '문제가 생겼습니다: 이 브라우저가 영상 형식을 만들지 못했습니다. 크롬을 최신으로 바꾸거나 다른 브라우저에서 다시 시도해 주세요.' : '문제가 생겼습니다: ' + e.message, true);
+    }
     finally {
+      if (hold) { try { hold.stop(); } catch (e) { /* 이미 끝났다 */ } }
       stopFilms();
       if (awake) awake.release().catch(() => {});
       run = null;
