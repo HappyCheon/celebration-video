@@ -325,6 +325,17 @@
     loading--; $('voiceTest').disabled = $('voice').disabled = false; refresh();
   };
 
+  /* 저장한 파일의 소리를 풀어 보고 실제로 들리는지 살펴본다. 소리가 없거나 풀지 못하면 null */
+  async function soundLevel(blob) {
+    try {
+      const buf = await audio().decodeAudioData(await blob.arrayBuffer());
+      const d = buf.getChannelData(0), step = Math.max(1, Math.floor(d.length / 480000));
+      let sum = 0, n = 0;
+      for (let i = 0; i < d.length; i += step) { sum += d[i] * d[i]; n++; }
+      return n ? Math.sqrt(sum / n) : null;
+    } catch (e) { return null; }
+  }
+
   /* 다른 탭을 보고 있어도 느려지지 않도록 작업자(Worker)가 박자를 맞춘다 */
   function ticker(fn) {
     const url = URL.createObjectURL(new Blob(['setInterval(function(){postMessage(0)},1000/30)'], { type: 'text/javascript' }));
@@ -475,7 +486,15 @@
         if (me.cancelled) say('저장을 취소했습니다.');
         else {
           const type = rec.mimeType || mime, ext = /mp4/.test(type) ? 'mp4' : 'webm';
-          const blob = new Blob(chunks, { type: type.split(';')[0] });
+          let blob = new Blob(chunks, { type: type.split(';')[0] });
+          /* 녹화기가 만든 조각(fMP4) 파일은 윈도우 기본 미디어 플레이어에서 영상만 나오고 소리가 빠지는 일이 있다.
+             샘플은 그대로 두고 어디서나 열리는 보통 MP4로 다시 엮는다 */
+          if (ext === 'mp4' && window.FlatMp4) {
+            try {
+              const flat = FlatMp4.convert(new Uint8Array(await blob.arrayBuffer()));
+              if (flat) blob = new Blob([flat], { type: 'video/mp4' });
+            } catch (e) { /* 다시 엮지 못하면 녹화기가 만든 파일을 그대로 쓴다 */ }
+          }
           if (outUrl) URL.revokeObjectURL(outUrl);
           outUrl = URL.createObjectURL(blob);
           const d = new Date(), z = n => String(n).padStart(2, '0');
@@ -488,6 +507,11 @@
           $('link').click();
           const note = ext === 'webm' ? ' 이 브라우저는 MP4 저장을 지원하지 않아 WEBM 형식입니다.' : !/avc/.test(type) || /opus/.test(type) ? ' 이 브라우저에서 만든 형식은 일부 재생기에서 열리지 않을 수 있습니다.' : '';
           say('완성했습니다. 다운로드 폴더에 ' + name + ' 파일로 저장됩니다.' + note + ((films.length || PHONE) && hiddenOnce ? ' 저장 중에 화면이 가려져 영상이 끊겼을 수 있으니 확인해 주세요.' : ''));
+          const meNow = me;
+          soundLevel(blob).then(rms => {
+            if (run !== meNow && run !== null) return;     // 그사이 다른 저장을 시작했으면 건드리지 않는다
+            if (rms !== null && rms < 0.001) say('완성했습니다. 다운로드 폴더에 ' + name + ' 파일로 저장됩니다.' + note + ' 다만 저장된 파일에서 소리가 거의 들리지 않습니다. 브라우저를 최신 크롬이나 엣지로 바꿔 다시 저장해 보시고, 그래도 안 되면 알려 주세요.', true);
+          });
         }
       }
     } catch (e) {
