@@ -392,6 +392,10 @@
     try {
       const ac = audio();
       await ac.resume();
+      /* 처음으로 소리를 켜는 직후에는 소리 시계가 바로 돌지 않는다. 시계가 돌기 전에 녹화를 시작하면
+         소리가 빈 채로(소리 트랙 없이) 저장될 수 있어, 시계가 움직일 때까지 잠깐 기다린다 */
+      const c0 = ac.currentTime;
+      for (let i = 0; i < 40 && ac.currentTime === c0; i++) await new Promise(r => setTimeout(r, 50));
       let p = ready();
       const button = recording ? $('save') : $('play');
       if (p.voice !== 'none' && p.lines.length) {
